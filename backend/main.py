@@ -1,12 +1,14 @@
 """
 FastAPI backend for DR-MARVEL-V2.
 Multi-Agent RAG-augmented Vision-grounded Explanatory Lesion Analysis.
+Reads GROQ_API_KEY directly from environment variables (.env or OS).
 """
 
 import os
 import io
 import base64
 import json
+from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
@@ -15,11 +17,12 @@ from fastapi.responses import JSONResponse
 from PIL import Image
 from dotenv import load_dotenv
 
-from agents.orchestrator import AMRAGOrchestrator
-from agents.llm_client import LLMClient
-from utils.gradcam import overlay_gradcam
+# Load .env file from the current directory or parent
+env_path = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=env_path)
 
-load_dotenv()
+from agents.orchestrator import AMRAGOrchestrator
+from utils.gradcam import overlay_gradcam
 
 CHECKPOINT_PATH = os.environ.get("LESION_CHECKPOINT_PATH", "checkpoints/best_model.pt")
 DEVICE = os.environ.get("DEVICE", "cpu")
@@ -47,68 +50,40 @@ def load_pipeline():
     model_path = None
     if os.path.exists(CHECKPOINT_PATH):
         model_path = CHECKPOINT_PATH
-    else:
-        try:
-            from huggingface_hub import hf_hub_download
-            model_path = hf_hub_download(
-                repo_id="ROZN/AMRAG-V1",
-                filename="best_model.pt",
-                local_dir="checkpoints"
-            )
-        except Exception as e:
-            print(f"[Notice] Pre-trained weights not downloaded ({e}). Running in model architecture evaluation / clinical grounding mode.")
-            model_path = None
-
+    
     orchestrator = AMRAGOrchestrator(checkpoint_path=model_path, device=DEVICE)
-    print("✓ DR-MARVEL-V2 multi-agent orchestrator initialized.")
+    env_groq = os.environ.get("GROQ_API_KEY", "").strip()
+    status_str = f"Live Groq (model={orchestrator.llm_client.active_model})" if env_groq else "Guideline RAG Engine"
+    print(f"✓ DR-MARVEL-V2 Orchestrator ready on {DEVICE}. Mode: {status_str}")
 
 
 @app.get("/health")
 def health():
-    groq_set = bool(os.environ.get("GROQ_API_KEY", "").strip())
+    env_key = os.environ.get("GROQ_API_KEY", "").strip()
     return {
         "status": "healthy",
         "version": "2.0.0",
         "orchestrator_loaded": orchestrator is not None,
-        "env_groq_key_configured": groq_set,
+        "env_groq_key_configured": bool(env_key),
+        "active_model": orchestrator.llm_client.active_model if orchestrator else "llama-3.1-8b-instant",
         "device": DEVICE
     }
 
 
-@app.post("/verify-key")
-async def verify_key(body: dict):
-    key = body.get("groq_api_key", "").strip()
-    if not key:
-        raise HTTPException(status_code=400, detail="Missing groq_api_key parameter")
-    try:
-        from groq import Groq
-        test_client = Groq(api_key=key)
-        res = test_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[{"role": "user", "content": "ping"}],
-            max_tokens=5
-        )
-        return {"valid": True, "message": "Groq API key verified successfully!"}
-    except Exception as e:
-        return {"valid": False, "error": str(e)}
-
-
 @app.get("/knowledge/documents")
 def list_knowledge_docs():
-    docs_dir = os.path.join(os.path.dirname(__file__), "knowledge_base", "documents")
+    docs_dir = Path(__file__).resolve().parent / "knowledge_base" / "documents"
     docs = []
-    if os.path.exists(docs_dir):
-        for f in os.listdir(docs_dir):
-            if f.endswith(".md"):
-                file_path = os.path.join(docs_dir, f)
-                with open(file_path, "r", encoding="utf-8") as file:
-                    content = file.read()
-                docs.append({
-                    "id": f,
-                    "title": f.replace(".md", "").replace("_", " ").title(),
-                    "size_chars": len(content),
-                    "preview": content[:300] + "..."
-                })
+    if docs_dir.exists():
+        for f in docs_dir.glob("*.md"):
+            with open(f, "r", encoding="utf-8") as file:
+                content = file.read()
+            docs.append({
+                "id": f.name,
+                "title": f.stem.replace("_", " ").title(),
+                "size_chars": len(content),
+                "preview": content[:280] + "..."
+            })
     return {"documents": docs}
 
 
@@ -119,7 +94,7 @@ async def analyze(
     x_groq_api_key: Optional[str] = Header(default=None, alias="X-Groq-Api-Key"),
 ):
     """
-    Execute full multi-agent DR-MARVEL pipeline on fundus image:
+    Run multi-agent DR-MARVEL pipeline on fundus image:
     1. Lesion Analysis Agent (ViT + CNN Hybrid, Grad-CAM++)
     2. Evidence Retrieval Agent (FAISS RAG over AAO/ICO guidelines)
     3. Diagnostic Reasoning Agent (Semantic Clinical Alignment)
@@ -142,13 +117,16 @@ async def analyze(
         except json.JSONDecodeError:
             raise HTTPException(status_code=400, detail="patient_metadata must be valid JSON")
 
-    # If dynamic key is passed from frontend header, temporarily inject
-    custom_key = x_groq_api_key or (metadata.get("groq_api_key") if isinstance(metadata, dict) else None)
-    if custom_key:
-        orchestrator.diagnostic_agent.llm_client.update_key(custom_key)
-        orchestrator.referral_agent.llm_client.update_key(custom_key)
-        orchestrator.explainability_agent.llm_client.update_key(custom_key)
-
+    # Priority for Groq API key: 
+    # 1. Environment variable GROQ_API_KEY (highest priority as requested)
+    # 2. X-Groq-Api-Key header (if user wants to override)
+    # 3. In-metadata key
+    env_groq = os.environ.get("GROQ_API_KEY", "").strip()
+    target_key = env_groq or x_groq_api_key or (metadata.get("groq_api_key") if isinstance(metadata, dict) else None)
+    
+    if target_key:
+        orchestrator.llm_client.update_key(target_key)
+    
     report, gradcam_map, lesion_gradcam_maps = orchestrator.run(pil_image, patient_metadata=metadata)
 
     gradcam_b64 = None
@@ -165,7 +143,7 @@ async def analyze(
         overlay_img.save(buf, format="PNG")
         lesion_gradcam_b64[name] = base64.b64encode(buf.getvalue()).decode("utf-8")
 
-    # Encode original image so frontend can display / compare seamlessly
+    # Encode original image
     orig_buf = io.BytesIO()
     pil_image.save(orig_buf, format="PNG")
     original_b64 = base64.b64encode(orig_buf.getvalue()).decode("utf-8")
@@ -174,8 +152,8 @@ async def analyze(
     report["gradcam_overlay_png_base64"] = gradcam_b64
     report["lesion_gradcam_overlays_png_base64"] = lesion_gradcam_b64
     
-    # Indicate whether live Groq was utilized or clinical rule engine
-    is_live = orchestrator.diagnostic_agent.llm_client.is_configured()
-    report["agent_reasoning_mode"] = "live_groq_llama_70b" if is_live else "guideline_anchored_clinical_engine"
+    is_live = orchestrator.llm_client.is_configured()
+    active_m = orchestrator.llm_client.active_model
+    report["agent_reasoning_mode"] = f"live_groq_{active_m}" if is_live else "guideline_anchored_clinical_engine"
 
     return JSONResponse(content=report)

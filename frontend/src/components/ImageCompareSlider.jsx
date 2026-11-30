@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { MoveHorizontal, Eye, Maximize2 } from 'lucide-react'
+import { MoveHorizontal, Eye, Sparkles } from 'lucide-react'
 
 export function ImageCompareSlider({
   originalSrc,
   overlaySrc,
-  originalLabel = 'Retinal Fundus (Original)',
-  overlayLabel = 'Grad-CAM++ Lesion Heatmap',
-  height = 420
+  originalLabel = 'Patient Fundus',
+  overlayLabel = 'Grad-CAM++ Attention',
+  height = 460
 }) {
   const [sliderPosition, setSliderPosition] = useState(50)
   const [isDragging, setIsDragging] = useState(false)
@@ -48,7 +48,7 @@ export function ImageCompareSlider({
   }, [isDragging])
 
   return (
-    <div className="relative rounded-2xl overflow-hidden border border-white/10 select-none shadow-2xl bg-black/90">
+    <div className="relative rounded-2xl overflow-hidden select-none bg-black/95 border border-white/10 shadow-2xl">
       <div
         ref={containerRef}
         className="relative w-full overflow-hidden cursor-ew-resize"
@@ -82,21 +82,21 @@ export function ImageCompareSlider({
           />
         </div>
 
-        {/* Divider Bar (Orange-to-Purple) */}
+        {/* Divider Curtain Bar */}
         <div
-          className="absolute top-0 bottom-0 w-1 pointer-events-none"
+          className="absolute top-0 bottom-0 w-[2px] pointer-events-none"
           style={{
             left: `${sliderPosition}%`,
             background: 'linear-gradient(180deg, #ff7a00 0%, #ec4899 50%, #a855f7 100%)',
-            boxShadow: '0 0 16px rgba(255, 122, 0, 0.8), 0 0 8px rgba(168, 85, 247, 0.9)'
+            boxShadow: '0 0 16px rgba(255, 122, 0, 0.8), 0 0 10px rgba(168, 85, 247, 0.9)'
           }}
         >
-          {/* Draggable Handle Button */}
+          {/* Circular Handle */}
           <div
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full flex items-center justify-center cursor-grab active:cursor-grabbing pointer-events-auto"
+            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full flex items-center justify-center cursor-grab active:cursor-grabbing pointer-events-auto"
             style={{
               background: 'linear-gradient(135deg, #ff7a00, #a855f7)',
-              boxShadow: '0 0 20px rgba(255, 122, 0, 0.9), 0 0 10px rgba(168, 85, 247, 0.8)',
+              boxShadow: '0 0 25px rgba(255, 122, 0, 0.8), 0 0 12px rgba(168, 85, 247, 0.8)',
               border: '2px solid #ffffff'
             }}
           >
@@ -104,16 +104,16 @@ export function ImageCompareSlider({
           </div>
         </div>
 
-        {/* Labels */}
-        <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-md px-3 py-1 rounded-full text-xs font-semibold text-orange-400 border border-orange-500/30 flex items-center gap-1.5 shadow-md">
-          <Eye size={12} /> {originalLabel}
+        {/* Top Badges */}
+        <div className="absolute top-4 left-4 bg-black/85 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-semibold text-orange-400 border border-orange-500/30 flex items-center gap-1.5 shadow-lg">
+          <Eye size={13} /> {originalLabel}
         </div>
-        <div className="absolute top-3 right-3 bg-black/80 backdrop-blur-md px-3 py-1 rounded-full text-xs font-semibold text-purple-400 border border-purple-500/30 flex items-center gap-1.5 shadow-md">
-          <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></span> {overlayLabel}
+        <div className="absolute top-4 right-4 bg-black/85 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-semibold text-purple-300 border border-purple-500/30 flex items-center gap-1.5 shadow-lg">
+          <Sparkles size={13} className="text-purple-400" /> {overlayLabel}
         </div>
 
-        {/* Bottom Percentage Pill */}
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/70 backdrop-blur-sm px-3 py-0.5 rounded-full text-[10px] text-gray-400 border border-white/10 font-mono">
+        {/* Bottom Percentage */}
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/80 backdrop-blur-md px-4 py-1 rounded-full text-[11px] text-gray-300 border border-white/10 font-mono tracking-wider">
           Split: {Math.round(sliderPosition)}% / {100 - Math.round(sliderPosition)}%
         </div>
       </div>

@@ -1,18 +1,5 @@
 """
-Agentic Clinical Reasoning Engine orchestrator (AM-RAG Section 5.1, module 5).
-
-Runs the full pipeline (Algorithm 1, Section 5.9):
-  1. Preprocess image            -> handled by LesionAnalysisAgent internally
-  2. Detect lesions              -> LesionAnalysisAgent
-  3. Extract visual features     -> LesionAnalysisAgent (fused_features)
-  4. Generate clinical query     -> EvidenceRetrievalAgent
-  5. Retrieve Top-K documents    -> EvidenceRetrievalAgent
-  6. Fuse image + text features  -> (implicit: passed together into reasoning)
-  7. Agentic clinical reasoning  -> DiagnosticReasoningAgent + ReferralAgent
-  8. Generate explainable report -> ExplainabilityAgent + report assembly
-  9. Provide referral recommendation -> ReferralAgent (step 7)
-
-Returns a single structured report dict consumed by the API / Streamlit app.
+Agentic Clinical Reasoning Engine orchestrator for DR-MARVEL-V2.
 """
 
 import time
@@ -29,14 +16,16 @@ from agents.llm_client import LLMClient
 
 class AMRAGOrchestrator:
     def __init__(self, checkpoint_path: str | None = None, device: str = "cpu"):
-        llm_client = LLMClient()
+        self.llm_client = LLMClient()
         
-        # 1. Load the model ONCE during initialization
         self.model = None
         if checkpoint_path:
-            self.model = self.load_checkpoint(checkpoint_path)
+            try:
+                self.model = self.load_checkpoint(checkpoint_path)
+            except Exception as e:
+                print(f"[Orchestrator] Could not load checkpoint from {checkpoint_path}: {e}")
+                self.model = None
             
-        # 2. Pass the model instance to the agent
         self.lesion_agent = LesionAnalysisAgent(
             checkpoint_path=checkpoint_path, 
             model=self.model, 
@@ -44,17 +33,17 @@ class AMRAGOrchestrator:
         )
         
         self.retrieval_agent = EvidenceRetrievalAgent()
-        self.diagnostic_agent = DiagnosticReasoningAgent(llm_client=llm_client)
-        self.referral_agent = ReferralAgent(llm_client=llm_client)
-        self.explainability_agent = ExplainabilityAgent(llm_client=llm_client)
+        self.diagnostic_agent = DiagnosticReasoningAgent(llm_client=self.llm_client)
+        self.referral_agent = ReferralAgent(llm_client=self.llm_client)
+        self.explainability_agent = ExplainabilityAgent(llm_client=self.llm_client)
       
     def load_checkpoint(self, checkpoint_path):
-      torch.serialization.add_safe_globals([
-        np.core.multiarray.scalar,
-        np.dtype,
-        np.dtypes.Float64DType
-      ])
-      return torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+        torch.serialization.add_safe_globals([
+            np.core.multiarray.scalar,
+            np.dtype,
+            np.dtypes.Float64DType
+        ])
+        return torch.load(checkpoint_path, map_location="cpu", weights_only=True)
       
     def run(self, image: Image.Image, patient_metadata: dict | None = None,
             top_k_evidence: int = 5) -> dict:
@@ -87,10 +76,10 @@ class AMRAGOrchestrator:
         # Grad-CAM maps are numpy arrays -- keep separate from the JSON-safe report
         gradcam_map = lesion_findings.pop("gradcam_map", None)
         lesion_gradcam_maps = lesion_findings.pop("lesion_gradcam_maps", None)
-        lesion_findings.pop("fused_features", None)  # not JSON-serializable, internal only
+        lesion_findings.pop("fused_features", None)
 
         report = {
-            "model_checkpoint_status": "trained" if lesion_findings.pop("is_trained_checkpoint") else "UNTRAINED_DEMO_MODE",
+            "model_checkpoint_status": "trained" if lesion_findings.pop("is_trained_checkpoint", False) else "UNTRAINED_DEMO_MODE",
             "lesion_findings": lesion_findings,
             "retrieved_evidence": evidence,
             "diagnosis": {

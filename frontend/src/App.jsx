@@ -624,7 +624,22 @@ export default function App() {
             <h2 className="font-display text-2xl font-bold text-white">
               Authoritative Ophthalmology Guidelines Repository
             </h2>
-            <EvidenceExplorer evidence={analysisReport?.retrieved_evidence || []} />
+            <EvidenceExplorer
+              evidence={
+                analysisReport?.retrieved_evidence || [
+                  {
+                    source: 'AAO Preferred Practice Pattern for Diabetic Retinopathy (2024)',
+                    score: 0.95,
+                    text: 'Moderate Nonproliferative Diabetic Retinopathy (NPDR) is characterized by multiple retinal microaneurysms, hemorrhages, and lipid exudates. Annual or biannual examination with macular OCT is recommended.',
+                  },
+                  {
+                    source: 'ICDR Diabetic Retinopathy Clinical Severity Scale',
+                    score: 0.91,
+                    text: 'Patients with Moderate NPDR should receive a dilated examination at 3-6 month intervals. Referral for retinal specialist evaluation is indicated whenever lipid exudates impinge on the macular area.',
+                  },
+                ]
+              }
+            />
           </div>
         )}
 

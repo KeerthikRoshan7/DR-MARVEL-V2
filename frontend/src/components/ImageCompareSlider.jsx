@@ -10,7 +10,18 @@ export function ImageCompareSlider({
 }) {
   const [sliderPosition, setSliderPosition] = useState(50)
   const [isDragging, setIsDragging] = useState(false)
+  const [containerWidth, setContainerWidth] = useState(null)
   const containerRef = useRef(null)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const updateWidth = () => setContainerWidth(el.clientWidth)
+    updateWidth()
+    const observer = new ResizeObserver(updateWidth)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const handleMove = useCallback((clientX) => {
     if (!containerRef.current) return
@@ -78,7 +89,7 @@ export function ImageCompareSlider({
             src={originalSrc}
             alt={originalLabel}
             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
-            style={{ width: containerRef.current ? `${containerRef.current.clientWidth}px` : '100%', maxWidth: 'none' }}
+            style={{ width: containerWidth ? `${containerWidth}px` : '100%', maxWidth: 'none' }}
           />
         </div>
 

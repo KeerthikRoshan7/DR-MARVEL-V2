@@ -1,33 +1,26 @@
 """
-Shared LLM client for DR-MARVEL-V2.
-Supports:
-  1. Gemma-4-31B (via OpenAI-compatible endpoint, e.g. https://fck-claude.dev/v1)
-  2. Groq API fallback (llama-3.1-8b-instant, qwen/qwen3-32b)
-  3. Guideline-anchored clinical fallback when no API key is configured.
-
-Configure via environment variables (.env):
-  LLM_BASE_URL=https://fck-claude.dev/v1
-  LLM_API_KEY=your_api_key_here
-  LLM_MODEL=gemma-4-31b
-  GROQ_API_KEY=optional_groq_fallback_key
+Shared LLM client for DR-MARVEL-V2 using OpenRouter (https://openrouter.ai/api/v1).
+Reads OPENROUTER_API_KEY from environment variables (.env or OS).
+Default model: google/gemma-4-31b-it:free (with fallback to google/gemma-4-31b-it).
 """
 
 import os
 import json
 import httpx
 
-DEFAULT_BASE_URL = os.environ.get("LLM_BASE_URL", "https://fck-claude.dev/v1").rstrip("/")
-DEFAULT_MODEL = os.environ.get("LLM_MODEL", "gemma-4-31b")
+OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
+DEFAULT_MODEL = os.environ.get("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
+FALLBACK_MODELS = [DEFAULT_MODEL, "google/gemma-4-31b-it"]
 
 
 class LLMClient:
     def __init__(self, api_key: str | None = None, base_url: str | None = None, model: str | None = None):
-        self.base_url = (base_url or os.environ.get("LLM_BASE_URL", DEFAULT_BASE_URL)).rstrip("/")
-        self.active_model = model or os.environ.get("LLM_MODEL", DEFAULT_MODEL)
+        self.base_url = (base_url or os.environ.get("OPENROUTER_BASE_URL", OPENROUTER_BASE_URL)).rstrip("/")
+        self.active_model = model or os.environ.get("OPENROUTER_MODEL", DEFAULT_MODEL)
         self.api_key = (
             api_key
+            or os.environ.get("OPENROUTER_API_KEY", "")
             or os.environ.get("LLM_API_KEY", "")
-            or os.environ.get("GROQ_API_KEY", "")
         ).strip()
 
     def update_key(self, api_key: str):
@@ -46,52 +39,38 @@ class LLMClient:
         if not self.api_key:
             return "{}"
 
-        # Primary: OpenAI-compatible endpoint (e.g. https://fck-claude.dev/v1 with gemma-4-31b)
         url = f"{self.base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
+            "HTTP-Referer": "https://github.com/KeerthikRoshan7/DR-MARVEL",
+            "X-Title": "DR-MARVEL-V2",
         }
-        payload = {
-            "model": self.active_model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            "temperature": temperature,
-        }
-        if json_mode:
-            payload["response_format"] = {"type": "json_object"}
 
-        try:
-            with httpx.Client(timeout=45.0) as client:
-                resp = client.post(url, headers=headers, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    return data["choices"][0]["message"]["content"]
-        except Exception as e:
-            print(f"[LLMClient] Primary endpoint ({self.base_url}) error: {e}")
+        models_to_try = list(dict.fromkeys([self.active_model] + FALLBACK_MODELS))
+        for model_id in models_to_try:
+            payload = {
+                "model": model_id,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": temperature,
+            }
+            if json_mode:
+                payload["response_format"] = {"type": "json_object"}
 
-        # Optional Groq fallback if GROQ_API_KEY is set
-        groq_key = os.environ.get("GROQ_API_KEY", "").strip()
-        if groq_key:
             try:
-                from groq import Groq
-                gclient = Groq(api_key=groq_key)
-                kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
-                res = gclient.chat.completions.create(
-                    model="llama-3.1-8b-instant",
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    temperature=temperature,
-                    **kwargs,
-                )
-                self.active_model = "llama-3.1-8b-instant"
-                return res.choices[0].message.content
+                with httpx.Client(timeout=45.0) as client:
+                    resp = client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        self.active_model = model_id
+                        return data["choices"][0]["message"]["content"]
+                    else:
+                        print(f"[OpenRouter] {model_id} returned {resp.status_code}: {resp.text[:200]}")
             except Exception as e:
-                print(f"[LLMClient] Groq fallback error: {e}")
+                print(f"[OpenRouter] {model_id} request error: {e}")
 
         return "{}"
 
@@ -114,7 +93,7 @@ class LLMClient:
             except Exception:
                 pass
 
-        # Intelligent clinical fallback aligned with AAO/ETDRS/ICDR guidelines
+        # Clinical fallback aligned with AAO/ETDRS/ICDR guidelines
         if "Diagnostic Reasoning Agent" in system_prompt:
             return {
                 "severity_grade": "Moderate NPDR",

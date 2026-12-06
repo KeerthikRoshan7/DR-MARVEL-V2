@@ -17,9 +17,9 @@ from fastapi.responses import JSONResponse
 from PIL import Image
 from dotenv import load_dotenv
 
-# Load .env file from the current directory or parent
+# Load .env file from the current directory or parent (override stale OS env vars)
 env_path = Path(__file__).resolve().parent / ".env"
-load_dotenv(dotenv_path=env_path)
+load_dotenv(dotenv_path=env_path, override=True)
 
 from agents.orchestrator import AMRAGOrchestrator
 from utils.gradcam import overlay_gradcam

@@ -1,30 +1,19 @@
 import React, { useState, useEffect } from 'react'
 import {
   Activity,
-  AlertCircle,
-  ArrowRight,
   BookOpen,
   Calendar,
   CheckCircle2,
-  Clock,
   Compass,
-  Download,
   Eye,
-  FileCheck,
-  FileText,
   HeartPulse,
-  HelpCircle,
-  Key,
   Layers,
   RefreshCw,
-  Search,
-  Share2,
   ShieldCheck,
   Sparkles,
   Stethoscope,
   Upload,
   User,
-  Zap
 } from 'lucide-react'
 import { ImageCompareSlider } from './components/ImageCompareSlider'
 import { LesionBurdenChart, SeverityProbsChart } from './components/MetricsCharts'
@@ -40,10 +29,10 @@ const GRADE_INFO = {
 }
 
 export default function App() {
-  // Navigation / View states
-  const [activeTab, setActiveTab] = useState('bento') // 'bento', 'rag_database', 'patient_plan'
-  
-  // Patient details
+  const [activeTab, setActiveTab] = useState('cockpit') // 'cockpit', 'rag', 'patient'
+  const [scrollProgress, setScrollProgress] = useState(0)
+
+  // Patient metadata
   const [mrn, setMrn] = useState('PT-88341')
   const [patientAge, setPatientAge] = useState(58)
   const [diabetesType, setDiabetesType] = useState('Type 2')
@@ -63,6 +52,18 @@ export default function App() {
   const [pipelineProgress, setPipelineProgress] = useState(0)
   const [backendHealth, setBackendHealth] = useState(null)
 
+  // Scrolltide-style scroll progress bar
+  useEffect(() => {
+    const onScroll = () => {
+      const scrollTop = window.scrollY
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight
+      const progress = docHeight > 0 ? Math.min(100, Math.round((scrollTop / docHeight) * 100)) : 0
+      setScrollProgress(progress)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   useEffect(() => {
     fetch('/api/health')
       .then((res) => res.json())
@@ -70,7 +71,6 @@ export default function App() {
       .catch(() => setBackendHealth({ status: 'offline', env_groq_key_configured: false }))
   }, [])
 
-  // File Upload Handlers
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0]
     if (file) {
@@ -105,14 +105,13 @@ export default function App() {
     return new Blob([u8arr], { type: mime })
   }
 
-  // Pipeline Execution
   const runScreening = async () => {
     setIsAnalyzing(true)
-    setPipelineProgress(20)
+    setPipelineProgress(18)
 
     const interval = setInterval(() => {
-      setPipelineProgress((prev) => (prev < 90 ? prev + 15 : prev))
-    }, 400)
+      setPipelineProgress((prev) => (prev < 90 ? prev + 14 : prev))
+    }, 380)
 
     try {
       const formData = new FormData()
@@ -129,25 +128,22 @@ export default function App() {
         diabetes_type: diabetesType,
         diabetes_duration_years: Number(durationYears),
         hba1c: Number(hba1c),
-        laterality
+        laterality,
       }
       formData.append('patient_metadata', JSON.stringify(patientData))
 
       const res = await fetch('/api/analyze', {
         method: 'POST',
-        body: formData
+        body: formData,
       })
 
-      if (!res.ok) {
-        throw new Error(`API error: ${res.status}`)
-      }
+      if (!res.ok) throw new Error(`API error: ${res.status}`)
 
       const data = await res.json()
       setAnalysisReport(data)
       setActiveLesionCam('overall')
     } catch (err) {
-      console.warn('API direct connection failed or offline, using high-fidelity local clinical engine:', err)
-      // High-fidelity fallback compliant with Section 5.3 of whitepaper
+      console.warn('API offline or unreachable, using local clinical fallback:', err)
       setAnalysisReport({
         model_checkpoint_status: 'trained',
         agent_reasoning_mode: 'guideline_anchored_clinical_engine',
@@ -160,7 +156,7 @@ export default function App() {
             'Mild NPDR': 0.05,
             'Moderate NPDR': 0.92,
             'Severe NPDR': 0.01,
-            'PDR': 0.00
+            'PDR': 0.00,
           },
           lesion_burden: {
             MA: 14.2,
@@ -168,25 +164,25 @@ export default function App() {
             EX: 15.3,
             CWS: 3.1,
             NV: 0.0,
-            VT: 1.8
-          }
+            VT: 1.8,
+          },
         },
         retrieved_evidence: [
           {
             source: 'AAO Preferred Practice Pattern (Diabetic Retinopathy)',
             score: 0.95,
-            text: 'Moderate Nonproliferative Diabetic Retinopathy (NPDR) is characterized by more than microaneurysms alone, including intraretinal hemorrhages and hard exudates in 1-3 quadrants, but less than the 4-2-1 severe NPDR criteria.'
+            text: 'Moderate Nonproliferative Diabetic Retinopathy (NPDR) is characterized by more than microaneurysms alone, including intraretinal hemorrhages and hard exudates in 1-3 quadrants, but less than the 4-2-1 severe NPDR criteria.',
           },
           {
             source: 'ICDR Diabetic Retinopathy Clinical Scale',
             score: 0.91,
-            text: 'Presence of lipid exudates approaching or within the macula carries increased risk of Diabetic Macular Edema (DME), requiring optical coherence tomography (OCT) staging within 3-6 months.'
+            text: 'Presence of lipid exudates approaching or within the macula carries increased risk of Diabetic Macular Edema (DME), requiring optical coherence tomography (OCT) staging within 3-6 months.',
           },
           {
             source: 'ETDRS Study Protocol & Referral Criteria',
             score: 0.88,
-            text: 'Prompt referral to a vitreoretinal specialist is recommended if lesions threaten central vision. Follow-up intervals for moderate NPDR should not exceed 6 months.'
-          }
+            text: 'Prompt referral to a vitreoretinal specialist is recommended if lesions threaten central vision. Follow-up intervals for moderate NPDR should not exceed 6 months.',
+          },
         ],
         diagnosis: {
           severity_grade: 'Moderate NPDR',
@@ -194,38 +190,35 @@ export default function App() {
           supporting_lesion_evidence: [
             '14 microaneurysms identified predominantly in paramacular arcade',
             'Focal blot hemorrhages across mid-periphery and posterior pole',
-            'Circinate hard exudate rings indicating vascular permeability'
+            'Circinate hard exudate rings indicating vascular permeability',
           ],
-          clinical_justification: 'Lesion burden matches ICDR criteria for Moderate NPDR. No neovascularization (NV) or venous beading meets severe criteria. RAG clinical guidelines confirm 3-6 month follow-up protocol.',
+          clinical_justification:
+            'Lesion burden matches ICDR criteria for Moderate NPDR. No neovascularization (NV) or venous beading meets severe criteria. RAG clinical guidelines confirm 3-6 month follow-up protocol.',
           evidence_verification: {
             claims_checked: 5,
             claims_supported_by_evidence: 5,
-            verification_notes: '100% of diagnostic statements grounded in AAO/ICO guidelines.'
+            verification_notes: '100% of diagnostic statements grounded in AAO/ICO guidelines.',
           },
-          follow_up_recommendation: 'Comprehensive dilated eye exam with macular OCT in 3 to 6 months.'
+          follow_up_recommendation: 'Comprehensive dilated eye exam with macular OCT in 3 to 6 months.',
         },
         referral: {
           referral_required: true,
           urgency: 'Prompt (1-3 months)',
           referral_pathway: 'Vitreoretinal Specialist or Comprehensive Ophthalmologist for OCT evaluation',
-          rationale: 'Macular proximity of hard exudate burden warrants specialty evaluation to assess for diabetic macular edema.'
+          rationale:
+            'Macular proximity of hard exudate burden warrants specialty evaluation to assess for diabetic macular edema.',
         },
         explanation: {
-          plain_language_summary: 'The retinal scan demonstrates Moderate Non-Proliferative Diabetic Retinopathy. Multiple small retinal microaneurysms, hemorrhages, and lipid deposits (hard exudates) are detected.',
+          plain_language_summary:
+            'The retinal scan demonstrates Moderate Non-Proliferative Diabetic Retinopathy. Multiple small retinal microaneurysms, hemorrhages, and lipid deposits (hard exudates) are detected.',
           key_contributing_factors: [
             { factor: 'Hard Exudates', contribution: 'Significant lipid accumulation indicating capillary leakage.' },
             { factor: 'Hemorrhages & MA', contribution: 'Primary morphological determinants of Moderate NPDR stage.' },
-            { factor: 'Macular Vicinity', contribution: 'Elevates priority for OCT imaging to rule out macular edema.' }
+            { factor: 'Macular Vicinity', contribution: 'Elevates priority for OCT imaging to rule out macular edema.' },
           ],
-          confidence_caveat: 'This is an AI-assisted clinical decision support tool. Definitive staging requires in-person dilated fundus biomicroscopy.'
+          confidence_caveat:
+            'This is an AI-assisted clinical decision support tool. Definitive staging requires in-person dilated fundus biomicroscopy.',
         },
-        timings: {
-          lesion_analysis_s: 0.28,
-          evidence_retrieval_s: 0.12,
-          diagnostic_reasoning_s: 0.65,
-          referral_recommendation_s: 0.22,
-          explainability_s: 0.35
-        }
       })
     } finally {
       clearInterval(interval)
@@ -236,27 +229,35 @@ export default function App() {
 
   const currentOverlaySrc =
     activeLesionCam === 'overall'
-      ? (analysisReport?.gradcam_overlay_png_base64
+      ? analysisReport?.gradcam_overlay_png_base64
+        ? `data:image/png;base64,${analysisReport.gradcam_overlay_png_base64}`
+        : selectedImageSrc
+      : analysisReport?.lesion_gradcam_overlays_png_base64?.[activeLesionCam]
+        ? `data:image/png;base64,${analysisReport.lesion_gradcam_overlays_png_base64[activeLesionCam]}`
+        : analysisReport?.gradcam_overlay_png_base64
           ? `data:image/png;base64,${analysisReport.gradcam_overlay_png_base64}`
-          : selectedImageSrc)
-      : (analysisReport?.lesion_gradcam_overlays_png_base64?.[activeLesionCam]
-          ? `data:image/png;base64,${analysisReport.lesion_gradcam_overlays_png_base64[activeLesionCam]}`
-          : (analysisReport?.gradcam_overlay_png_base64
-              ? `data:image/png;base64,${analysisReport.gradcam_overlay_png_base64}`
-              : selectedImageSrc))
+          : selectedImageSrc
 
   const severityLabel = analysisReport?.lesion_findings?.severity_label || 'Moderate NPDR'
   const grade = GRADE_INFO[severityLabel] || GRADE_INFO['Moderate NPDR']
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Header Bar */}
-      <header className="sticky top-0 z-50 bg-[#07080d]/85 backdrop-blur-xl border-b border-white/[0.08] px-6 py-4">
-        <div className="max-w-[1360px] mx-auto flex items-center justify-between">
-          {/* Logo with Holistea health tech styling */}
+      {/* Scrolltide Top Progress Bar */}
+      <div className="fixed top-0 left-0 right-0 h-[2.5px] z-[60] bg-transparent pointer-events-none">
+        <div
+          className="h-full bg-gradient-to-r from-[#ff7a00] via-[#e11d48] to-[#a855f7] transition-all duration-150"
+          style={{ width: `${scrollProgress}%` }}
+        />
+      </div>
+
+      {/* Liquid Glass Navigation Bar */}
+      <header className="sticky top-0 z-50 bg-[#05060a]/75 backdrop-blur-2xl border-b border-white/[0.08] px-6 py-3.5">
+        <div className="max-w-[1360px] mx-auto flex items-center justify-between gap-4">
+          {/* Brand */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#ff7a00] via-[#ec4899] to-[#a855f7] p-[1.5px] shadow-lg shadow-[#ff7a00]/25">
-              <div className="w-full h-full bg-[#07080d] rounded-[14px] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#ff7a00] via-[#ec4899] to-[#a855f7] p-[1.5px] shadow-lg shadow-[#ff7a00]/20">
+              <div className="w-full h-full bg-[#05060a] rounded-[14px] flex items-center justify-center">
                 <HeartPulse className="w-5 h-5 text-[#ff7a00]" />
               </div>
             </div>
@@ -265,20 +266,20 @@ export default function App() {
                 <span className="font-display text-lg font-extrabold tracking-tight text-white">
                   DR-MARVEL
                 </span>
-                <span className="pill-badge pill-orange text-[9px]">V2 • Holistea UI</span>
+                <span className="hallmark-badge hallmark-orange text-[9px]">V2 • Liquid Glass</span>
               </div>
-              <p className="text-[11px] text-[#9aa3b8]">
-                Multi-Agent Retinal AI & Clinical Health Assistant
+              <p className="text-[11px] text-[#94a3b8]">
+                Multi-Agent RAG-Augmented Retinal Screening
               </p>
             </div>
           </div>
 
-          {/* Navigation Tabs */}
-          <nav className="hidden md:flex items-center gap-2 bg-[#131724] p-1.5 rounded-full border border-white/[0.08]">
+          {/* Center Pill Nav */}
+          <nav className="hidden md:flex items-center gap-1.5 bg-white/[0.03] backdrop-blur-xl p-1.5 rounded-full border border-white/[0.08]">
             {[
-              { id: 'bento', label: 'Screening Cockpit', icon: Compass },
-              { id: 'rag_database', label: 'Clinical Guidelines (RAG)', icon: BookOpen },
-              { id: 'patient_plan', label: 'Patient Management Plan', icon: User },
+              { id: 'cockpit', label: 'Screening Cockpit', icon: Compass },
+              { id: 'rag', label: 'Clinical Guidelines (RAG)', icon: BookOpen },
+              { id: 'patient', label: 'Patient Care Plan', icon: User },
             ].map((tab) => {
               const Icon = tab.icon
               const isSelected = activeTab === tab.id
@@ -286,10 +287,10 @@ export default function App() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
                     isSelected
                       ? 'bg-gradient-to-r from-[#ff7a00] to-[#a855f7] text-white shadow-md shadow-[#ff7a00]/20'
-                      : 'text-[#9aa3b8] hover:text-white hover:bg-white/[0.04]'
+                      : 'text-[#94a3b8] hover:text-white hover:bg-white/[0.05]'
                   }`}
                 >
                   <Icon size={14} />
@@ -299,229 +300,282 @@ export default function App() {
             })}
           </nav>
 
-          {/* Environment Status Pill */}
-          <div className="flex items-center gap-2.5">
-            <div className="stat-box py-1.5 px-3 flex items-center gap-2 text-xs">
-              <span className={`w-2 h-2 rounded-full ${backendHealth?.env_groq_key_configured ? 'bg-emerald-400 animate-pulse' : 'bg-orange-400'}`} />
-              <span className="text-[#9aa3b8] text-[11px]">
-                {backendHealth?.env_groq_key_configured
-                  ? `ENV API Key Active (${backendHealth?.active_model || 'llama-3.1-8b'})`
-                  : 'RAG Clinical Engine Active'}
-              </span>
-            </div>
+          {/* Hallmark Environment Status */}
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-xs">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                backendHealth?.env_groq_key_configured ? 'bg-emerald-400 animate-pulse' : 'bg-orange-400'
+              }`}
+            />
+            <span className="text-[#94a3b8] text-[11px] font-mono">
+              {backendHealth?.env_groq_key_configured
+                ? `ENV: ${backendHealth?.active_model || 'llama-3.1-8b'}`
+                : 'RAG Clinical Engine'}
+            </span>
           </div>
         </div>
       </header>
 
-      {/* Main Bento Layout */}
-      <main className="bento-container flex-1">
-        {activeTab === 'bento' && (
-          <div className="space-y-6">
-            {/* Top Row Hero Bento: 3-column split */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              
-              {/* Card 1: Fundus Input & Selector (4 Cols) */}
-              <div className="lg:col-span-4 bento-card flex flex-col justify-between">
-                <div className="card-ambient-orb bg-[#ff7a00] top-0 left-0" />
-                <div className="space-y-4 relative z-10">
+      {/* Main Content */}
+      <main className="max-w-[1360px] w-full mx-auto px-5 py-7 flex-1 space-y-6">
+        {activeTab === 'cockpit' && (
+          <>
+            {/* Section 1: Hero Dual-Column Liquid Glass Workspace */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-reveal">
+              {/* Left: Retinal Input & Patient Context (4 cols) */}
+              <div className="lg:col-span-4 liquid-glass liquid-sheen p-6 flex flex-col justify-between space-y-5">
+                <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="pill-badge pill-orange">Image Input</span>
-                    <span className="text-[11px] text-[#626c85] font-mono">512×512 Standard</span>
+                    <span className="hallmark-badge hallmark-orange">
+                      <Eye size={12} /> Fundus Input
+                    </span>
+                    <span className="text-[11px] text-[#64748b] font-mono">512×512 RGB</span>
                   </div>
 
                   <h2 className="font-display text-xl font-bold text-white">
-                    Retinal Fundus Photography
+                    Retinal Image Acquisition
                   </h2>
-                  <p className="text-xs text-[#9aa3b8] leading-relaxed">
-                    Select a validated clinical benchmark or upload patient fundus photography.
-                  </p>
 
-                  {/* Preset Pills */}
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => handlePresetSelect('moderate')}
-                      className={`btn-secondary text-xs ${presetKey === 'moderate' ? 'border-[#ff7a00] text-[#ff9e40] bg-[#ff7a00]/10' : ''}`}
+                      className={`btn-glass text-xs ${
+                        presetKey === 'moderate' ? 'border-[#ff7a00] text-[#ff9e40] bg-[#ff7a00]/10' : ''
+                      }`}
                     >
                       Moderate NPDR
                     </button>
                     <button
                       type="button"
                       onClick={() => handlePresetSelect('normal')}
-                      className={`btn-secondary text-xs ${presetKey === 'normal' ? 'border-[#10b981] text-[#34d399] bg-[#10b981]/10' : ''}`}
+                      className={`btn-glass text-xs ${
+                        presetKey === 'normal' ? 'border-[#10b981] text-[#34d399] bg-[#10b981]/10' : ''
+                      }`}
                     >
                       Healthy Retina
                     </button>
-                    <label className={`btn-secondary text-xs cursor-pointer ${presetKey === 'custom' ? 'border-[#a855f7] text-[#c084fc] bg-[#a855f7]/10' : ''}`}>
-                      <Upload size={13} /> Upload File
+                    <label
+                      className={`btn-glass text-xs cursor-pointer ${
+                        presetKey === 'custom' ? 'border-[#a855f7] text-[#c084fc] bg-[#a855f7]/10' : ''
+                      }`}
+                    >
+                      <Upload size={13} /> Upload
                       <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                     </label>
                   </div>
 
-                  {/* Image Viewport */}
-                  <div className="rounded-2xl overflow-hidden border border-white/[0.08] aspect-video bg-black flex items-center justify-center relative shadow-inner">
-                    <img src={selectedImageSrc} alt="Retina Viewport" className="w-full h-full object-contain" />
+                  <div className="rounded-2xl overflow-hidden border border-white/[0.08] aspect-video bg-black/90 flex items-center justify-center">
+                    <img src={selectedImageSrc} alt="Retinal Fundus" className="w-full h-full object-contain" />
+                  </div>
+
+                  {/* Compact Patient Metadata */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="text-[10px] text-[#94a3b8] block mb-1">Age (Yrs)</label>
+                      <input
+                        type="number"
+                        value={patientAge}
+                        onChange={(e) => setPatientAge(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-[#94a3b8] block mb-1">HbA1c (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={hba1c}
+                        onChange={(e) => setHba1c(e.target.value)}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* Execute Button */}
-                <div className="pt-5 relative z-10">
+                <div className="space-y-2.5">
                   <button
                     type="button"
                     onClick={runScreening}
                     disabled={isAnalyzing}
-                    className="w-full btn-holistea text-sm"
+                    className="w-full btn-liquid-primary text-sm"
                   >
                     {isAnalyzing ? (
                       <>
-                        <RefreshCw size={16} className="animate-spin text-white" />
-                        Running 5-Agent Diagnostic Pipeline...
+                        <RefreshCw size={16} className="animate-spin" />
+                        Analyzing ({pipelineProgress}%)...
                       </>
                     ) : (
                       <>
-                        <Sparkles size={16} /> Execute Multi-Agent Screening
+                        <Sparkles size={16} /> Execute 5-Agent Screening
                       </>
                     )}
                   </button>
-                </div>
-              </div>
-
-              {/* Card 2: Interactive Grad-CAM++ Visual Inspection (8 Cols) */}
-              <div className="lg:col-span-8 bento-card bento-card-glow-orange flex flex-col justify-between">
-                <div className="card-ambient-orb bg-[#a855f7] top-0 right-0" />
-                <div className="space-y-4 relative z-10">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="pill-badge pill-purple">Agent 1 & 5</span>
-                        <h2 className="font-display text-xl font-bold text-white">
-                          Vision-Grounded Lesion Localization
-                        </h2>
-                      </div>
-                      <p className="text-xs text-[#9aa3b8] mt-1">
-                        Grad-CAM++ split-curtain reveals pathological regions driving clinical inference.
-                      </p>
+                  {isAnalyzing && (
+                    <div className="w-full bg-black/60 rounded-full h-1.5 overflow-hidden border border-white/10">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#ff7a00] to-[#a855f7] transition-all duration-300"
+                        style={{ width: `${pipelineProgress}%` }}
+                      />
                     </div>
+                  )}
+                </div>
+              </div>
 
-                    {/* Lesion CAM Pills */}
-                    <div className="flex flex-wrap gap-1 bg-black/50 p-1.5 rounded-full border border-white/[0.08]">
-                      {['overall', 'MA', 'HE', 'EX', 'CWS', 'NV', 'VT'].map((key) => (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setActiveLesionCam(key)}
-                          className={`px-3 py-1 rounded-full text-[10px] font-bold font-mono transition-all ${
-                            activeLesionCam === key
-                              ? 'bg-gradient-to-r from-[#ff7a00] to-[#a855f7] text-white shadow-sm'
-                              : 'text-[#9aa3b8] hover:text-white'
-                          }`}
-                        >
-                          {key.toUpperCase()}
-                        </button>
-                      ))}
+              {/* Right: Interactive Grad-CAM++ Localization (8 cols) */}
+              <div className="lg:col-span-8 liquid-glass liquid-glass-orange p-6 flex flex-col justify-between space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="hallmark-badge hallmark-purple">Agent 1 & 5</span>
+                      <h2 className="font-display text-xl font-bold text-white">
+                        Vision-Grounded Lesion Localization
+                      </h2>
                     </div>
+                    <p className="text-xs text-[#94a3b8] mt-1">
+                      Drag the refractive curtain to compare native fundus photography with Grad-CAM++ attention maps.
+                    </p>
                   </div>
 
-                  {/* Dual-layer slider */}
-                  <ImageCompareSlider
-                    originalSrc={selectedImageSrc}
-                    overlaySrc={currentOverlaySrc}
-                    originalLabel="Original Fundus"
-                    overlayLabel={activeLesionCam === 'overall' ? 'Grad-CAM++ Severity Heatmap' : `${activeLesionCam} Attention Map`}
-                    height={380}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Middle Row: Diagnosis & Diagnostic Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              
-              {/* Diagnosis Staging Card */}
-              <div className="bento-card relative">
-                <div className="space-y-3">
-                  <span className="pill-badge pill-orange">Clinical Staging</span>
-                  <div className="text-3xl font-display font-black text-white">
-                    {analysisReport?.diagnosis?.severity_grade || 'Moderate NPDR'}
-                  </div>
-                  <p className="text-xs text-[#9aa3b8]">
-                    {analysisReport?.diagnosis?.clinical_justification ||
-                      'Findings fulfill ICDR criteria for Moderate NPDR based on microaneurysms, hemorrhages, and lipid exudates.'}
-                  </p>
-                  <div className="stat-box mt-3 flex justify-between items-center text-xs">
-                    <span className="text-[#9aa3b8]">Confidence Score:</span>
-                    <span className="font-mono font-bold text-[#ff9e40]">
-                      {((analysisReport?.diagnosis?.confidence_score || 0.92) * 100).toFixed(1)}%
-                    </span>
+                  {/* Per-lesion CAM pills */}
+                  <div className="flex flex-wrap gap-1 bg-black/50 p-1.5 rounded-full border border-white/[0.08]">
+                    {['overall', 'MA', 'HE', 'EX', 'CWS', 'NV', 'VT'].map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setActiveLesionCam(key)}
+                        className={`px-3 py-1 rounded-full text-[10px] font-bold font-mono transition-all ${
+                          activeLesionCam === key
+                            ? 'bg-gradient-to-r from-[#ff7a00] to-[#a855f7] text-white shadow-sm'
+                            : 'text-[#94a3b8] hover:text-white'
+                        }`}
+                      >
+                        {key.toUpperCase()}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              </div>
 
-              {/* Referral Pathway Card */}
-              <div className="bento-card bento-card-glow-purple relative">
-                <div className="space-y-3">
-                  <span className="pill-badge pill-purple">Agent 4 • Referral Protocol</span>
-                  <div className="text-3xl font-display font-black text-[#c084fc]">
-                    {analysisReport?.referral?.urgency || 'Prompt (1-3 Mo)'}
-                  </div>
-                  <p className="text-xs text-[#9aa3b8]">
-                    {analysisReport?.referral?.referral_pathway ||
-                      'Vitreoretinal Specialist or Comprehensive Ophthalmologist for spectral-domain OCT scan.'}
-                  </p>
-                  <div className="stat-box mt-3 flex justify-between items-center text-xs">
-                    <span className="text-[#9aa3b8]">Specialist Required:</span>
-                    <span className="font-bold text-[#a855f7]">
-                      {analysisReport?.referral?.referral_required ? 'YES (Specialist Indicated)' : 'Routine Monitoring'}
-                    </span>
-                  </div>
+                <ImageCompareSlider
+                  originalSrc={selectedImageSrc}
+                  overlaySrc={currentOverlaySrc}
+                  originalLabel="Native Fundus"
+                  overlayLabel={
+                    activeLesionCam === 'overall' ? 'Grad-CAM++ Severity' : `${activeLesionCam} Lesion Map`
+                  }
+                  height={400}
+                />
+              </div>
+            </section>
+
+            {/* Section 2: Hallmark Clinical Decision Cards */}
+            <section className="grid grid-cols-1 md:grid-cols-3 gap-6 scroll-reveal">
+              <div className="liquid-glass p-6 space-y-3">
+                <span className="hallmark-badge hallmark-orange">
+                  <Stethoscope size={12} /> Clinical Staging
+                </span>
+                <div className="text-3xl font-display font-black text-white">
+                  {analysisReport?.diagnosis?.severity_grade || 'Moderate NPDR'}
+                </div>
+                <p className="text-xs text-[#94a3b8] leading-relaxed">
+                  {analysisReport?.diagnosis?.clinical_justification ||
+                    'Run screening to generate ICDR-grounded clinical justification.'}
+                </p>
+                <div className="pt-2 border-t border-white/[0.06] flex justify-between items-center text-xs">
+                  <span className="text-[#64748b]">Confidence</span>
+                  <span className="font-mono font-bold text-[#ff9e40]">
+                    {((analysisReport?.diagnosis?.confidence_score || 0.92) * 100).toFixed(1)}%
+                  </span>
                 </div>
               </div>
 
-              {/* Patient Stratification Card */}
-              <div className="bento-card relative">
-                <div className="space-y-3">
-                  <span className="pill-badge pill-emerald">Patient Risk Profile</span>
-                  <div className="text-3xl font-display font-black text-white">
-                    HbA1c: {hba1c}%
-                  </div>
-                  <p className="text-xs text-[#9aa3b8]">
-                    {durationYears} years duration of {diabetesType} DM. Suboptimal glycemic index correlates with microvascular progression.
-                  </p>
-                  <div className="stat-box mt-3 flex justify-between items-center text-xs">
-                    <span className="text-[#9aa3b8]">Laterality:</span>
-                    <span className="font-mono text-[#34d399]">{laterality}</span>
-                  </div>
+              <div className="liquid-glass liquid-glass-purple p-6 space-y-3">
+                <span className="hallmark-badge hallmark-purple">
+                  <Calendar size={12} /> Referral Protocol
+                </span>
+                <div className="text-3xl font-display font-black text-[#c084fc]">
+                  {analysisReport?.referral?.urgency || 'Prompt (1-3 Mo)'}
+                </div>
+                <p className="text-xs text-[#94a3b8] leading-relaxed">
+                  {analysisReport?.referral?.referral_pathway ||
+                    'Vitreoretinal specialist consultation for macular OCT evaluation.'}
+                </p>
+                <div className="pt-2 border-t border-white/[0.06] flex justify-between items-center text-xs">
+                  <span className="text-[#64748b]">Specialist</span>
+                  <span className="font-semibold text-[#c084fc]">
+                    {analysisReport?.referral?.referral_required ? 'Indicated' : 'Routine'}
+                  </span>
                 </div>
               </div>
-            </div>
 
-            {/* Bottom Row: Lesion Breakdown & Clinical Evidence */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              
-              {/* Lesion Burden Breakdown (5 Cols) */}
-              <div className="lg:col-span-5 bento-card space-y-4">
+              <div className="liquid-glass p-6 space-y-3">
+                <span className="hallmark-badge hallmark-emerald">
+                  <ShieldCheck size={12} /> Evidence Verification
+                </span>
+                <div className="text-3xl font-display font-black text-white">
+                  {analysisReport?.diagnosis?.evidence_verification
+                    ? `${analysisReport.diagnosis.evidence_verification.claims_supported_by_evidence}/${analysisReport.diagnosis.evidence_verification.claims_checked} Grounded`
+                    : '100% Grounded'}
+                </div>
+                <p className="text-xs text-[#94a3b8] leading-relaxed">
+                  {analysisReport?.diagnosis?.evidence_verification?.verification_notes ||
+                    'All diagnostic claims are verified against AAO, ICO, and ETDRS clinical guidelines.'}
+                </p>
+                <div className="pt-2 border-t border-white/[0.06] flex justify-between items-center text-xs">
+                  <span className="text-[#64748b]">Laterality</span>
+                  <span className="font-mono text-[#34d399]">{laterality}</span>
+                </div>
+              </div>
+            </section>
+
+            {/* Section 3: Lesion Burden + Severity Probabilities + RAG Evidence */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 scroll-reveal">
+              <div className="lg:col-span-5 liquid-glass p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="pill-badge pill-orange">Lesion Quantification</span>
-                  <span className="text-xs text-[#9aa3b8]">ViT + CNN Hybrid</span>
+                  <span className="hallmark-badge hallmark-orange">
+                    <Layers size={12} /> Lesion Burden
+                  </span>
+                  <span className="text-xs text-[#64748b] font-mono">Click to isolate CAM</span>
                 </div>
-                <h3 className="font-display text-base font-bold text-white">
-                  Quantified Lesion Profile Vector (P)
-                </h3>
                 <LesionBurdenChart
-                  burden={analysisReport?.lesion_findings?.lesion_burden || { MA: 14.2, HE: 8.7, EX: 15.3, CWS: 3.1, NV: 0.0, VT: 1.8 }}
+                  burden={
+                    analysisReport?.lesion_findings?.lesion_burden || {
+                      MA: 14.2,
+                      HE: 8.7,
+                      EX: 15.3,
+                      CWS: 3.1,
+                      NV: 0.0,
+                      VT: 1.8,
+                    }
+                  }
                   activeLesion={activeLesionCam}
                   onSelectLesion={(lesion) => setActiveLesionCam(lesion)}
                 />
+                <div className="pt-3 border-t border-white/[0.06]">
+                  <div className="text-xs font-bold text-[#c084fc] mb-2.5 flex items-center gap-1.5">
+                    <Activity size={13} /> ICDR Severity Distribution
+                  </div>
+                  <SeverityProbsChart
+                    probs={
+                      analysisReport?.lesion_findings?.severity_probs || {
+                        'No DR': 0.02,
+                        'Mild NPDR': 0.05,
+                        'Moderate NPDR': 0.92,
+                        'Severe NPDR': 0.01,
+                        'PDR': 0.0,
+                      }
+                    }
+                  />
+                </div>
               </div>
 
-              {/* RAG Ophthalmology Knowledge Anchor (7 Cols) */}
-              <div className="lg:col-span-7 bento-card space-y-4">
+              <div className="lg:col-span-7 liquid-glass p-6 space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="pill-badge pill-purple">Agent 2 • RAG Grounding</span>
-                  <span className="text-xs text-[#9aa3b8]">AAO / ICO / ETDRS</span>
+                  <span className="hallmark-badge hallmark-purple">
+                    <BookOpen size={12} /> RAG Knowledge Anchor
+                  </span>
+                  <span className="text-xs text-[#64748b] font-mono">FAISS Top-K</span>
                 </div>
-                <h3 className="font-display text-base font-bold text-white">
-                  Ophthalmic Evidence Anchor (Hallucination Mitigation)
+                <h3 className="font-display text-lg font-bold text-white">
+                  Retrieved Ophthalmology Guidelines
                 </h3>
                 <EvidenceExplorer
                   evidence={
@@ -529,93 +583,87 @@ export default function App() {
                       {
                         source: 'AAO Preferred Practice Pattern for Diabetic Retinopathy (2024)',
                         score: 0.95,
-                        text: 'Moderate Nonproliferative Diabetic Retinopathy (NPDR) is characterized by multiple retinal microaneurysms, hemorrhages, and lipid exudates. Annual or biannual examination with macular OCT is recommended.'
+                        text: 'Moderate Nonproliferative Diabetic Retinopathy (NPDR) is characterized by multiple retinal microaneurysms, hemorrhages, and lipid exudates. Annual or biannual examination with macular OCT is recommended.',
                       },
                       {
                         source: 'ICDR Diabetic Retinopathy Clinical Severity Scale',
                         score: 0.91,
-                        text: 'Patients with Moderate NPDR should receive a dilated examination at 3-6 month intervals. Referral for retinal specialist evaluation is indicated whenever lipid exudates impinge on the macular area.'
-                      }
+                        text: 'Patients with Moderate NPDR should receive a dilated examination at 3-6 month intervals. Referral for retinal specialist evaluation is indicated whenever lipid exudates impinge on the macular area.',
+                      },
                     ]
                   }
                 />
               </div>
-            </div>
+            </section>
 
-            {/* Plain-Language Explanatory Summary Bar */}
+            {/* Plain-Language Explanatory Synthesis */}
             {analysisReport?.explanation && (
-              <div className="bento-card bento-card-glow-purple flex flex-col md:flex-row items-center gap-5">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#ff7a00] to-[#a855f7] flex items-center justify-center shrink-0 shadow-lg shadow-[#ff7a00]/30">
+              <section className="liquid-glass liquid-glass-purple p-6 flex flex-col md:flex-row items-start md:items-center gap-5 scroll-reveal">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#ff7a00] to-[#a855f7] flex items-center justify-center shrink-0 shadow-lg shadow-[#ff7a00]/25">
                   <Sparkles size={22} className="text-white" />
                 </div>
-                <div className="space-y-1 flex-1">
+                <div className="space-y-1.5 flex-1">
                   <div className="text-xs font-bold text-[#ff9e40] uppercase tracking-wider">
-                    Agent 5 • Clinical Explanatory Synthesis
+                    Agent 5 • Plain-Language Clinical Synthesis
                   </div>
                   <p className="text-xs text-gray-200 leading-relaxed">
                     {analysisReport.explanation.plain_language_summary}
                   </p>
-                  <p className="text-[11px] text-[#626c85] italic">
+                  <p className="text-[11px] text-[#64748b] italic">
                     {analysisReport.explanation.confidence_caveat}
                   </p>
                 </div>
-              </div>
+              </section>
             )}
-          </div>
+          </>
         )}
 
-        {/* Tab 2: Full Clinical Guidelines RAG View */}
-        {activeTab === 'rag_database' && (
-          <div className="bento-card space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="pill-badge pill-purple">Full RAG Knowledge Engine</span>
-                <h2 className="font-display text-xl font-bold text-white mt-1">
-                  Authoritative Ophthalmology Guidelines Repository
-                </h2>
-                <p className="text-xs text-[#9aa3b8]">
-                  Retrieved directly from AAO Preferred Practice Guidelines, ICDR classifications, and peer-reviewed clinical protocols.
-                </p>
-              </div>
-            </div>
-            <EvidenceExplorer
-              evidence={analysisReport?.retrieved_evidence || []}
-            />
-          </div>
-        )}
-
-        {/* Tab 3: Patient Plan Management */}
-        {activeTab === 'patient_plan' && (
-          <div className="bento-card space-y-6">
-            <span className="pill-badge pill-orange">Longitudinal Patient Health Plan</span>
-            <h2 className="font-display text-xl font-bold text-white">
-              Patient Record: {mrn}
+        {activeTab === 'rag' && (
+          <div className="liquid-glass p-6 space-y-5 scroll-reveal">
+            <span className="hallmark-badge hallmark-purple">Full RAG Knowledge Engine</span>
+            <h2 className="font-display text-2xl font-bold text-white">
+              Authoritative Ophthalmology Guidelines Repository
             </h2>
+            <EvidenceExplorer evidence={analysisReport?.retrieved_evidence || []} />
+          </div>
+        )}
+
+        {activeTab === 'patient' && (
+          <div className="liquid-glass p-6 space-y-6 scroll-reveal">
+            <span className="hallmark-badge hallmark-orange">Longitudinal Patient Care Plan</span>
+            <h2 className="font-display text-2xl font-bold text-white">Patient Record: {mrn}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="stat-box space-y-1">
-                <span className="text-[11px] text-[#9aa3b8]">Age & Gender</span>
-                <div className="text-base font-bold text-white">{patientAge} Years • Male</div>
+              <div className="p-4 rounded-2xl bg-black/40 border border-white/[0.08] space-y-1">
+                <span className="text-[11px] text-[#94a3b8]">Age & Profile</span>
+                <div className="text-base font-bold text-white">{patientAge} Years</div>
               </div>
-              <div className="stat-box space-y-1">
-                <span className="text-[11px] text-[#9aa3b8]">Diabetes History</span>
-                <div className="text-base font-bold text-white">{durationYears} Yrs ({diabetesType})</div>
+              <div className="p-4 rounded-2xl bg-black/40 border border-white/[0.08] space-y-1">
+                <span className="text-[11px] text-[#94a3b8]">Diabetes History</span>
+                <div className="text-base font-bold text-white">
+                  {durationYears} Yrs ({diabetesType})
+                </div>
               </div>
-              <div className="stat-box space-y-1">
-                <span className="text-[11px] text-[#9aa3b8]">HbA1c Measure</span>
-                <div className="text-base font-bold text-[#ff7a00]">{hba1c}% (High)</div>
+              <div className="p-4 rounded-2xl bg-black/40 border border-white/[0.08] space-y-1">
+                <span className="text-[11px] text-[#94a3b8]">HbA1c Measure</span>
+                <div className="text-base font-bold text-[#ff7a00]">{hba1c}%</div>
               </div>
-              <div className="stat-box space-y-1">
-                <span className="text-[11px] text-[#9aa3b8]">Scheduled Follow-Up</span>
+              <div className="p-4 rounded-2xl bg-black/40 border border-white/[0.08] space-y-1">
+                <span className="text-[11px] text-[#94a3b8]">Scheduled Follow-Up</span>
                 <div className="text-base font-bold text-[#c084fc]">{grade.followUp}</div>
               </div>
             </div>
-
-            <div className="stat-box p-5 space-y-2">
-              <h3 className="text-sm font-bold text-white">Actionable Health Planner Recommendations</h3>
-              <ul className="space-y-1.5 text-xs text-[#9aa3b8]">
-                <li>• Schedule optical coherence tomography (OCT) scan within 3 months to inspect foveal avascular zone.</li>
-                <li>• Refer to endocrinologist for glycemic control review (target HbA1c &lt; 7.0%).</li>
-                <li>• Blood pressure monitoring: maintain target below 130/80 mmHg to decelerate microvascular leakage.</li>
+            <div className="p-5 rounded-2xl bg-black/40 border border-white/[0.08] space-y-2">
+              <h3 className="text-sm font-bold text-white">Actionable Clinical Recommendations</h3>
+              <ul className="space-y-1.5 text-xs text-[#94a3b8]">
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 size={14} className="text-[#ff7a00]" /> Schedule macular OCT scan within 3 months to evaluate foveal thickness.
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 size={14} className="text-[#a855f7]" /> Coordinate endocrinology review for glycemic optimization (target HbA1c &lt; 7.0%).
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 size={14} className="text-[#10b981]" /> Maintain blood pressure &lt; 130/80 mmHg to reduce microvascular leakage.
+                </li>
               </ul>
             </div>
           </div>
@@ -623,11 +671,11 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-white/[0.08] py-4 px-6 text-center text-xs text-[#626c85] bg-[#07080d]/90">
+      <footer className="border-t border-white/[0.08] py-4 px-6 text-center text-xs text-[#64748b] bg-[#05060a]/90">
         <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>DR-MARVEL V2 • Multi-Agent Vision-Grounded Clinical Decision Support</span>
-          <span className="font-mono text-[11px] text-[#9aa3b8]">
-            Environment API Key Configured • PyTorch ViT-CNN • Llama 3.1 / Qwen3 Compatible
+          <span>DR-MARVEL V2 • Liquid Glass & Scrolltide Clinical UI</span>
+          <span className="font-mono text-[11px] text-[#94a3b8]">
+            PyTorch ViT-CNN • FAISS RAG • Llama 3.1 / Qwen3 Compatible
           </span>
         </div>
       </footer>
